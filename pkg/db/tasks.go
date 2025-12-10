@@ -2,43 +2,39 @@
 package db
 
 import (
+	"database/sql"
 	"fmt"
 	"strconv"
-	"time"
 )
 
-const DateLayout = "20060102"
+func Tasks(limit int, search string) ([]*Task, error) {
+	var rows *sql.Rows
+	var err error
 
-// Tasks возвращает до limit задач, отсортированных по дате (по возрастанию)
-func Tasks(limit int) ([]*Task, error) {
-	query := `SELECT id, date, title, COALESCE(comment, ''), COALESCE(repeat, '') FROM scheduler ORDER BY date ASC LIMIT ?`
+	baseQuery := `SELECT id, date, title, comment, repeat FROM scheduler`
+	if search != "" {
+		search = "%" + search + "%"
+		query := baseQuery + ` WHERE title LIKE ? OR comment LIKE ? ORDER BY date ASC LIMIT ?`
+		rows, err = DB.Query(query, search, search, limit)
+	} else {
+		query := baseQuery + ` ORDER BY date ASC LIMIT ?`
+		rows, err = DB.Query(query, limit)
+	}
 
-	rows, err := DB.Query(query, limit)
 	if err != nil {
-		return nil, fmt.Errorf("ошибка выполнения запроса: %w", err)
+		return nil, fmt.Errorf("ошибка при выполнении запроса: %w", err)
 	}
 	defer rows.Close()
 
 	var tasks []*Task
 	for rows.Next() {
+		var idInt int64
 		var task Task
-		var id int64
-		err := rows.Scan(&id, &task.Date, &task.Title, &task.Comment, &task.Repeat)
-		if err != nil {
-			return nil, fmt.Errorf("ошибка чтения строки: %w", err)
+		if err := rows.Scan(&idInt, &task.Date, &task.Title, &task.Comment, &task.Repeat); err != nil {
+			return nil, fmt.Errorf("ошибка при сканировании строки: %w", err)
 		}
-
-		// Проверка на пустую дату
-		if task.Date == "" {
-			task.Date = time.Now().In(time.UTC).Format(DateLayout)
-		}
-
-		task.ID = strconv.FormatInt(id, 10) // int64 → string
+		task.ID = strconv.FormatInt(idInt, 10)
 		tasks = append(tasks, &task)
-	}
-
-	if tasks == nil {
-		tasks = []*Task{}
 	}
 
 	return tasks, nil

@@ -2,29 +2,25 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"go_final_project/pkg/db"
 )
 
-// tasksHandler обрабатывает GET /api/tasks
 func tasksHandler(w http.ResponseWriter, r *http.Request) {
-	const maxTasks = 50
-	tasks, err := db.Tasks(maxTasks)
+	limit := 50
+	search := r.FormValue("search")
+
+	tasks, err := db.Tasks(limit, search)
 	if err != nil {
 		sendError(w, "ошибка при получении задач", http.StatusInternalServerError)
 		return
 	}
 
-	// Если tasks == nil, заменяем на пустой срез
-	if tasks == nil {
-		tasks = []*db.Task{}
+	if search != "" {
+		writeJSON(w, map[string][]*db.Task{"tasks": tasks})
+		return
 	}
 
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string][]*db.Task{
-		"tasks": tasks,
-	})
+	writeJSON(w, tasks)
 }

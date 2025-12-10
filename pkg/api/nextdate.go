@@ -3,6 +3,7 @@ package api
 
 import (
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -10,86 +11,66 @@ import (
 
 const DateLayout = "20060102"
 
-// NextDate возвращает следующую дату выполнения задачи
-func NextDate(now time.Time, dstart string, repeat string) (string, error) {
-	// Парсим dstart как дату в UTC
-	start, err := time.ParseInLocation(DateLayout, dstart, time.UTC)
-	if err != nil {
-		return "", errors.New("некорректный формат даты dstart")
-	}
-
-	repeat = strings.TrimSpace(repeat)
-	if repeat == "" {
-		return "", errors.New("правило повторения отсутствует")
-	}
-
-	parts := strings.Fields(repeat)
-	if len(parts) == 0 {
-		return "", errors.New("некорректный формат правила повторения")
-	}
-
-	// Приводим now к началу дня в UTC
-	now = now.In(time.UTC)
+func NextDate(now time.Time, dateStr, repeat string) (string, error) {
 	now = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	current, err := time.ParseInLocation(DateLayout, dateStr, time.UTC)
+	if err != nil {
+		return "", err
+	}
+	current = time.Date(current.Year(), current.Month(), current.Day(), 0, 0, 0, 0, time.UTC)
 
-	var nextDate time.Time
-	var step func() time.Time
+	switch {
+	case repeat == "y":
+		next := current.AddDate(1, 0, 0)
+		for next.Before(now) || next.Equal(now) {
+			next = next.AddDate(1, 0, 0)
+		}
+		return next.Format(DateLayout), nil
 
-	switch parts[0] {
-	case "d":
-		if len(parts) != 2 {
-			return "", errors.New("некорректный формат правила d: требуется одно число")
+	case strings.HasPrefix(repeat, "d "):
+		parts := strings.Fields(repeat)
+		if len(parts) != 2 || parts[0] != "d" {
+			return "", errors.New("некорректное правило повтора")
 		}
 		n, err := strconv.Atoi(parts[1])
-		if err != nil {
-			return "", errors.New("некорректное число дней в правиле d")
-		}
-		if n <= 0 {
-			return "", errors.New("число дней в правиле d должно быть положительным")
-		}
-		if n > 400 {
-			return "", errors.New("превышен максимально допустимый интервал: 400 дней")
+		if err != nil || n <= 0 {
+			return "", errors.New("некорректное число дней")
 		}
 
-		// Первое выполнение — dstart, потом +n дней
-		nextDate = start
-		step = func() time.Time {
-			nextDate = nextDate.AddDate(0, 0, n)
-			return nextDate
+		next := current.AddDate(0, 0, n)
+		for next.Before(now) || next.Equal(now) {
+			next = next.AddDate(0, 0, n)
 		}
-
-	case "y":
-		if len(parts) != 1 {
-			return "", errors.New("некорректный формат правила y: не должно быть дополнительных параметров")
-		}
-
-		// Первое выполнение — dstart, потом +1 год
-		nextDate = start
-		step = func() time.Time {
-			nextDate = addYear(nextDate)
-			return nextDate
-		}
+		return next.Format(DateLayout), nil
 
 	default:
-		return "", errors.New("неподдерживаемый формат правила повторения")
+		return "", errors.New("неподдерживаемое правило повтора")
 	}
-
-	// Приводим nextDate к началу дня
-	nextDate = time.Date(nextDate.Year(), nextDate.Month(), nextDate.Day(), 0, 0, 0, 0, time.UTC)
-
-	// Пока nextDate < now — делаем шаг
-	for nextDate.Before(now) {
-		nextDate = step()
-	}
-
-	return nextDate.Format(DateLayout), nil
 }
 
-// addYear добавляет 1 год, обрабатывая 29 февраля
-func addYear(t time.Time) time.Time {
-	next := t.AddDate(1, 0, 0)
-	if t.Month() == time.February && t.Day() == 29 && next.Day() < 29 {
-		return time.Date(next.Year(), time.March, 1, 0, 0, 0, 0, time.UTC)
+func nextDateHandler(w http.ResponseWriter, r *http.Request) {
+	nowStr := r.FormValue("now")
+	dateStr := r.FormValue("date")
+	repeat := r.FormValue("repeat")
+
+	if nowStr == "" || dateStr == "" {
+		sendError(w, "не указаны параметры now или date", http.StatusBadRequest)
+		return
 	}
-	return next
+
+	now, err := time.Parse(DateLayout, nowStr)
+	if err != nil {
+		sendError(w, "некорректный формат now", http.StatusBadRequest)
+		return
+	}
+
+	result, err := NextDate(now, dateStr, repeat)
+	if err != nil {
+		sendError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(result))
 }
