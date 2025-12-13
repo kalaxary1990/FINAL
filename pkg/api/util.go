@@ -24,8 +24,6 @@ func sendError(w http.ResponseWriter, message string, code int) {
 	writeJSON(w, map[string]string{"error": message})
 }
 
-// pkg/api/utils.go
-
 func isValidRepeat(repeat string) bool {
 	repeat = strings.TrimSpace(repeat)
 	if repeat == "" || repeat == "y" {
@@ -46,12 +44,10 @@ func processDate(dateStr, repeat string, now time.Time) (string, error) {
 	dateStr = strings.TrimSpace(dateStr)
 	repeat = strings.TrimSpace(repeat)
 
-	// Обработка "today" и пустой даты
 	if dateStr == "" || dateStr == "today" {
 		return now.Format(DateLayout), nil
 	}
 
-	// Парсим дату
 	date, err := time.ParseInLocation(DateLayout, dateStr, time.UTC)
 	if err != nil {
 		return "", errors.New("некорректный формат даты")
