@@ -1,9 +1,9 @@
-// pkg/db/tasks.go
 package db
 
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"strconv"
 )
 
@@ -24,9 +24,13 @@ func Tasks(limit int, search string) ([]*Task, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ошибка при выполнении запроса: %w", err)
 	}
-	defer rows.Close()
+	defer func() {
+		if cerr := rows.Close(); cerr != nil {
+			log.Printf("⚠️ Ошибка при закрытии строк: %v", cerr)
+		}
+	}()
 
-	var tasks []*Task
+	tasks := make([]*Task, 0)
 	for rows.Next() {
 		var idInt int64
 		var task Task
@@ -35,6 +39,10 @@ func Tasks(limit int, search string) ([]*Task, error) {
 		}
 		task.ID = strconv.FormatInt(idInt, 10)
 		tasks = append(tasks, &task)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("ошибка при итерации по строкам: %w", err)
 	}
 
 	return tasks, nil

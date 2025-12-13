@@ -1,4 +1,3 @@
-// pkg/api/nextdate.go
 package api
 
 import (
@@ -11,8 +10,15 @@ import (
 
 const DateLayout = "20060102"
 
+// isLeapYear проверяет, является ли год високосным
+func isLeapYear(year int) bool {
+	return year%4 == 0 && (year%100 != 0 || year%400 == 0)
+}
+
+// NextDate вычисляет следующую дату, когда задача должна появиться
 func NextDate(now time.Time, dateStr, repeat string) (string, error) {
 	now = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+
 	current, err := time.ParseInLocation(DateLayout, dateStr, time.UTC)
 	if err != nil {
 		return "", err
@@ -22,8 +28,11 @@ func NextDate(now time.Time, dateStr, repeat string) (string, error) {
 	switch {
 	case repeat == "y":
 		next := current.AddDate(1, 0, 0)
-		for next.Before(now) || next.Equal(now) {
+		for !next.After(now) {
 			next = next.AddDate(1, 0, 0)
+		}
+		if next.Month() == time.February && next.Day() == 29 && !isLeapYear(next.Year()) {
+			next = time.Date(next.Year(), time.March, 1, 0, 0, 0, 0, time.UTC)
 		}
 		return next.Format(DateLayout), nil
 
@@ -33,12 +42,12 @@ func NextDate(now time.Time, dateStr, repeat string) (string, error) {
 			return "", errors.New("некорректное правило повтора")
 		}
 		n, err := strconv.Atoi(parts[1])
-		if err != nil || n <= 0 {
+		if err != nil || n <= 0 || n > 366 {
 			return "", errors.New("некорректное число дней")
 		}
 
 		next := current.AddDate(0, 0, n)
-		for next.Before(now) || next.Equal(now) {
+		for !next.After(now) {
 			next = next.AddDate(0, 0, n)
 		}
 		return next.Format(DateLayout), nil

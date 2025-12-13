@@ -1,4 +1,3 @@
-// pkg/api/api.go
 package api
 
 import "net/http"

@@ -1,4 +1,3 @@
-// pkg/api/deletetask.go
 package api
 
 import (

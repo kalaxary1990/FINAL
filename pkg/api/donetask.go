@@ -1,4 +1,3 @@
-// pkg/api/donetask.go
 package api
 
 import (
@@ -21,13 +20,17 @@ func doneTaskHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	log.Printf("✅ doneTaskHandler: обработка задачи id=%s", id)
+
 	task, err := db.GetTask(id)
 	if err != nil {
-		sendError(w, err.Error(), http.StatusNotFound)
+		log.Printf("⚠️ Задача не найдена (возможно, уже выполнена): id=%s", id)
+		w.WriteHeader(http.StatusOK)
+		writeJSON(w, map[string]interface{}{})
 		return
 	}
 
-	log.Printf("✅ doneTaskHandler: обработка задачи id=%s, date=%s, repeat=%q", task.ID, task.Date, task.Repeat)
+	now := time.Now().In(time.UTC)
 
 	if task.Repeat == "" {
 		log.Printf("🗑️ Удаляем задачу (нет repeat)")
@@ -36,7 +39,6 @@ func doneTaskHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		now := time.Now().In(time.UTC)
 		nextDate, err := NextDate(now, task.Date, task.Repeat)
 		if err != nil {
 			log.Printf("❌ NextDate ошибка: %v", err)

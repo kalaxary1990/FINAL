@@ -39,16 +39,14 @@ func addTaskHandler(w http.ResponseWriter, r *http.Request) {
 
 	id, err := db.AddTask(req)
 	if err != nil {
+		log.Printf("❌ Ошибка при добавлении задачи: %v", err)
 		sendError(w, "ошибка при добавлении задачи", http.StatusInternalServerError)
 		return
 	}
 
 	idStr := strconv.FormatInt(id, 10)
 
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusCreated)
-	if err := json.NewEncoder(w).Encode(map[string]string{"id": idStr}); err != nil {
-		log.Printf("Ошибка при отправке JSON: %v", err)
-		return
-	}
+	// ✅ УДАЛЁН ЛОГ: log.Printf("✅ Задача добавлена: ...")
+
+	writeJSON(w, map[string]string{"id": idStr})
 }

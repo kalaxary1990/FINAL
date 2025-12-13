@@ -1,9 +1,10 @@
-// pkg/api/gettask.go
 package api
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
 
 	"go_final_project/pkg/db"
 )
@@ -15,18 +16,22 @@ func getTaskHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		sendError(w, "некорректный идентификатор задачи", http.StatusBadRequest)
+		return
+	}
+
 	log.Printf("🔍 getTaskHandler: запрашиваем задачу id=%s", id)
 
 	task, err := db.GetTask(id)
 	if err != nil {
-		// ПРАВКА: возвращаем {} при отсутствии задачи, чтобы тест прошёл
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		writeJSON(w, map[string]interface{}{})
+		sendError(w, "задача не найдена", http.StatusNotFound)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	writeJSON(w, task)
+	if err := json.NewEncoder(w).Encode(task); err != nil {
+		log.Printf("❌ Ошибка при кодировании JSON: %v", err)
+	}
 }
